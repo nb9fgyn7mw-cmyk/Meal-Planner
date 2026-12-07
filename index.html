@@ -187,6 +187,32 @@
   .note-box.chol{border-left-color:var(--herb);}
 
   footer{margin-top:40px;padding-top:16px;border-top:1px solid var(--line);font-size:12px;color:var(--flex);}
+
+  /* reviews */
+  .review{margin-top:16px;padding-top:12px;border-top:1px dashed var(--line);display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;}
+  .rlabel{font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:var(--ink-dim);}
+  .stars{display:inline-flex;gap:2px;}
+  .star{background:none;border:none;color:var(--line);font-size:26px;line-height:1;padding:2px 3px;cursor:pointer;}
+  .star.on{color:var(--gold);}
+  .star:hover{color:var(--gold);}
+  .star:focus-visible,.btn:focus-visible,.note:focus-visible,.backupbox:focus-visible{outline:2px solid var(--gold);outline-offset:2px;}
+  .rhint{font-size:12px;color:var(--ink-dim);}
+  textarea.note{flex-basis:100%;min-height:54px;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:3px;padding:8px 10px;font:inherit;font-size:13.5px;resize:vertical;}
+  .sumstars{color:var(--gold);font-size:13px;letter-spacing:1px;margin-left:6px;}
+  .sumstars.fav::after{content:" Favorite";font-size:10px;text-transform:uppercase;letter-spacing:.08em;margin-left:4px;color:var(--gold);}
+  .favwrap{position:relative;margin-bottom:10px;}
+  .favwrap .kind{display:inline-block;font-size:10px;text-transform:uppercase;letter-spacing:.1em;color:var(--herb);margin-bottom:4px;}
+  .empty{background:var(--surface);border:1px dashed var(--line);border-radius:3px;padding:22px 18px;color:var(--ink-dim);font-size:14px;}
+  .reviewlist{display:flex;flex-direction:column;gap:8px;}
+  .rrow{background:var(--surface);border:1px solid var(--line);border-radius:3px;padding:10px 14px;display:flex;flex-wrap:wrap;gap:4px 12px;align-items:baseline;font-size:14px;}
+  .rtitle{color:var(--ink);}
+  .rstars{color:var(--gold);letter-spacing:1px;}
+  .rnote{flex-basis:100%;color:var(--ink-dim);font-size:13px;}
+  .backup-p{font-size:13.5px;color:var(--ink-dim);margin:0 0 10px;}
+  .backupbox{width:100%;min-height:70px;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:3px;padding:8px 10px;font:12px/1.4 ui-monospace,Menlo,Consolas,monospace;resize:vertical;}
+  .btnrow{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:10px;}
+  .btn{background:var(--surface2);color:var(--ink);border:1px solid var(--line);border-radius:3px;padding:8px 14px;font-size:13px;cursor:pointer;}
+  .btn:hover{border-color:var(--gold);color:var(--gold);}
 </style>
 </head>
 <body>
@@ -215,6 +241,7 @@
     <button data-tab="w5">Week 5</button>
     <button data-tab="w6">Week 6</button>
     <button data-tab="recipes">Recipes</button>
+    <button data-tab="favs">★ Favorites</button>
     <button data-tab="extras">Smoothies & Snacks</button>
     <button data-tab="nutrition">Nutrition Notes</button>
   </nav>
@@ -248,6 +275,9 @@
 
   <!-- RECIPES -->
   <div class="panel" id="recipes"></div>
+
+  <!-- FAVORITES -->
+  <div class="panel" id="favs"></div>
 
   <!-- EXTRAS -->
   <div class="panel" id="extras"></div>
@@ -511,21 +541,55 @@ weeks.forEach(w=>{
   el.innerHTML = html;
 });
 
+// ---------- REVIEWS & FAVORITES ----------
+const STORE = 'mmp-reviews-v1';
+let reviews = {};
+let storageOK = true;
+try { reviews = JSON.parse(localStorage.getItem(STORE) || '{}') || {}; } catch(e) { reviews = {}; storageOK = false; }
+function persist(){ try { localStorage.setItem(STORE, JSON.stringify(reviews)); } catch(e) { storageOK = false; } }
+function slug(s){ return s.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,''); }
+function esc(s){ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+function starsOf(id){ return (reviews[id] && reviews[id].stars) || 0; }
+
+// registry of everything that can be reviewed
+const items = [];
+function reg(id, title, kind, build){ items.push({id, title, kind, build}); }
+
+function reviewWidget(id){
+  const note = (reviews[id] && reviews[id].note) || '';
+  return `<div class="review" data-id="${id}">
+    <span class="rlabel">Your rating</span>
+    <span class="stars">${[1,2,3,4,5].map(n=>`<button type="button" class="star" data-id="${id}" data-n="${n}" aria-label="${n} star${n>1?'s':''}">★</button>`).join('')}</span>
+    <span class="rhint"></span>
+    <textarea class="note" data-id="${id}" placeholder="Notes: what worked, what to tweak next time…">${esc(note)}</textarea>
+  </div>`;
+}
+
+function recipeCard(r, id){
+  return `<details class="card">
+    <summary><span>${r.title} <span class="badge ${r.batch}">Batch ${r.batch.toUpperCase()}</span> <span class="sumstars" data-id="${id}"></span></span><span class="plus">+</span></summary>
+    <div class="body">
+      <p style="color:var(--ink);margin:0 0 10px;">${r.makes}</p>
+      <h4>Ingredients</h4>
+      <ul>${r.ingredients.map(i=>`<li>${i}</li>`).join('')}</ul>
+      <h4>Steps</h4>
+      <ol>${r.steps.map(s=>`<li>${s}</li>`).join('')}</ol>
+      ${reviewWidget(id)}
+    </div>
+  </details>`;
+}
+function extraCard(s, id){
+  return `<div class="snack"><h4>${s.title} <span class="sumstars" data-id="${id}"></span></h4><p>${s.desc}</p>${reviewWidget(id)}</div>`;
+}
+
 const recipesEl = document.getElementById('recipes');
 let rHtml = '';
 recipes.forEach(group=>{
   rHtml += `<div class="recipe-group"><h2>${group.group}</h2>`;
   group.items.forEach(r=>{
-    rHtml += `<details class="card">
-      <summary>${r.title} <span class="badge ${r.batch}">Batch ${r.batch.toUpperCase()}</span><span class="plus">+</span></summary>
-      <div class="body">
-        <p style="color:var(--ink);margin:0 0 10px;">${r.makes}</p>
-        <h4>Ingredients</h4>
-        <ul>${r.ingredients.map(i=>`<li>${i}</li>`).join('')}</ul>
-        <h4>Steps</h4>
-        <ol>${r.steps.map(s=>`<li>${s}</li>`).join('')}</ol>
-      </div>
-    </details>`;
+    const id = 'r-' + slug(r.title);
+    reg(id, r.title, 'Recipe', ()=>recipeCard(r, id));
+    rHtml += recipeCard(r, id);
   });
   rHtml += `</div>`;
 });
@@ -533,9 +597,9 @@ recipesEl.innerHTML = rHtml;
 
 const extrasEl = document.getElementById('extras');
 let eHtml = `<div class="recipe-group"><h2>Smoothies</h2><div class="grid2">`;
-smoothies.forEach(s=>{ eHtml += `<div class="snack"><h4>${s.title}</h4><p>${s.desc}</p></div>`; });
+smoothies.forEach(s=>{ const id='s-'+slug(s.title); reg(id,s.title,'Smoothie',()=>extraCard(s,id)); eHtml += extraCard(s,id); });
 eHtml += `</div></div><div class="recipe-group"><h2>Snacks</h2><div class="grid2">`;
-snacks.forEach(s=>{ eHtml += `<div class="snack"><h4>${s.title}</h4><p>${s.desc}</p></div>`; });
+snacks.forEach(s=>{ const id='k-'+slug(s.title); reg(id,s.title,'Snack',()=>extraCard(s,id)); eHtml += extraCard(s,id); });
 eHtml += `</div></div>
   <div class="recipe-group"><h2>Breakfast variations</h2><div class="grid2">
     <div class="snack"><h4>Default: Boiled Japanese sweet potato + 2 eggs</h4><p>Your everyday base — boil a few sweet potatoes on a prep day and reheat through the week.</p></div>
@@ -544,6 +608,91 @@ eHtml += `</div></div>
   </div></div>`;
 extrasEl.innerHTML = eHtml;
 
+// Favorites tab
+const favsEl = document.getElementById('favs');
+const hints = {1:'Skip it',2:'Needs work',3:'Decent',4:'Good',5:'Favorite'};
+function renderFavs(){
+  const favs = items.filter(it => starsOf(it.id) === 5);
+  const others = items.filter(it => { const n = starsOf(it.id); return n >= 1 && n <= 4; }).sort((a,b)=>starsOf(b.id)-starsOf(a.id));
+  let h = `<div class="week-note"><b>Your 5-star meals.</b> Rate any recipe, smoothie or snack with 5 stars and it lands here so you can find it fast. Open any card below to cook from it.${storageOK ? '' : ' <b>Heads up:</b> this browser is blocking saved data, so reviews will be lost when you close the page — use the backup box at the bottom.'}</div>`;
+  if(!favs.length){
+    h += `<div class="empty">No 5-star meals yet. Open a recipe in the <b>Recipes</b> tab, tap the fifth star, and it will show up here.</div>`;
+  } else {
+    h += `<div class="recipe-group"><h2>★ Favorites (${favs.length})</h2><div class="${favs.some(f=>f.kind==='Recipe')?'':'grid2'}">`;
+    favs.forEach(f => { h += `<div class="favwrap"><span class="kind">${f.kind}</span>${f.build()}</div>`; });
+    h += `</div></div>`;
+  }
+  if(others.length){
+    h += `<div class="recipe-group"><h2>Other reviews</h2><div class="reviewlist">`;
+    others.forEach(o => {
+      const n = starsOf(o.id); const note = (reviews[o.id] && reviews[o.id].note) || '';
+      h += `<div class="rrow"><span class="rtitle">${o.title}</span><span class="rstars">${'★'.repeat(n)}${'☆'.repeat(5-n)}</span>${note?`<span class="rnote">${esc(note)}</span>`:''}</div>`;
+    });
+    h += `</div></div>`;
+  }
+  h += `<div class="recipe-group"><h2>Back up your reviews</h2>
+    <p class="backup-p">Reviews save automatically in this browser. To move them to another device or keep a copy, press <b>Copy backup</b> and paste it somewhere safe; to restore, paste it into the box and press <b>Restore</b>.</p>
+    <textarea id="backupbox" class="backupbox" placeholder="Backup text appears here…"></textarea>
+    <div class="btnrow"><button type="button" class="btn" id="btn-backup">Copy backup</button><button type="button" class="btn" id="btn-restore">Restore from box</button><span id="backupmsg" class="rhint"></span></div>
+  </div>`;
+  favsEl.innerHTML = h;
+  refreshStars();
+}
+
+function refreshStars(){
+  document.querySelectorAll('.review').forEach(rv => {
+    const id = rv.dataset.id, n = starsOf(id);
+    rv.querySelectorAll('.star').forEach(b => b.classList.toggle('on', Number(b.dataset.n) <= n));
+    const hint = rv.querySelector('.rhint'); if(hint) hint.textContent = n ? hints[n] : 'Tap a star to rate';
+  });
+  document.querySelectorAll('.sumstars').forEach(sp => {
+    const n = starsOf(sp.dataset.id);
+    sp.textContent = n ? '★'.repeat(n) : '';
+    sp.classList.toggle('fav', n === 5);
+  });
+}
+
+document.addEventListener('click', e => {
+  const star = e.target.closest('.star');
+  if(star){
+    const id = star.dataset.id, n = Number(star.dataset.n);
+    reviews[id] = reviews[id] || {};
+    if(reviews[id].stars === n){ reviews[id].stars = 0; } else { reviews[id].stars = n; }
+    if(!reviews[id].stars && !reviews[id].note){ delete reviews[id]; }
+    persist();
+    // rebuild favorites view only if rating changed while it is showing, otherwise refresh in place
+    if(document.getElementById('favs').classList.contains('active')){ renderFavs(); } else { refreshStars(); renderFavs(); }
+    return;
+  }
+  if(e.target.id === 'btn-backup'){
+    const box = document.getElementById('backupbox'), msg = document.getElementById('backupmsg');
+    box.value = JSON.stringify(reviews);
+    box.select();
+    try { navigator.clipboard.writeText(box.value).then(()=>{ msg.textContent = 'Copied'; }, ()=>{ msg.textContent = 'Select the text and copy it'; }); }
+    catch(err){ msg.textContent = 'Select the text and copy it'; }
+  }
+  if(e.target.id === 'btn-restore'){
+    const box = document.getElementById('backupbox'), msg = document.getElementById('backupmsg');
+    try {
+      const data = JSON.parse(box.value);
+      if(!data || typeof data !== 'object' || Array.isArray(data)) throw new Error('bad');
+      reviews = data; persist(); renderFavs();
+      document.getElementById('backupmsg').textContent = 'Restored';
+    } catch(err){ msg.textContent = 'That backup text did not look right'; }
+  }
+});
+document.addEventListener('input', e => {
+  if(e.target.classList.contains('note')){
+    const id = e.target.dataset.id;
+    reviews[id] = reviews[id] || {};
+    reviews[id].note = e.target.value;
+    if(!reviews[id].note && !reviews[id].stars){ delete reviews[id]; }
+    persist();
+  }
+});
+// keep the same recipe's note in sync across tabs when the favorites view is rebuilt
+renderFavs();
+
 // ---------- TABS ----------
 document.getElementById('tabs').addEventListener('click', e=>{
   if(e.target.tagName !== 'BUTTON') return;
@@ -551,6 +700,7 @@ document.getElementById('tabs').addEventListener('click', e=>{
   document.querySelectorAll('.panel').forEach(p=>p.classList.remove('active'));
   e.target.classList.add('active');
   document.getElementById(e.target.dataset.tab).classList.add('active');
+  if(e.target.dataset.tab==='favs'){ renderFavs(); }
 });
 </script>
 </body>
